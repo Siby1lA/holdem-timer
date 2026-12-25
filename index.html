@@ -306,6 +306,9 @@
   .seg { display: flex; background: var(--card-2); border-radius: 12px; padding: 3px; flex: none; }
   .seg button { padding: 7px 14px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); transition: background .15s, color .15s; }
   .seg button.on { background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  /* one-tap minutes for every level */
+  .seg.mins button { padding: 10px 9px; white-space: nowrap; }
+  .seg.mins button.on { background: var(--blue); color: #fff; }
   .group-title { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 4px 0; }
   .group-title h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--fg-bg); }
   .group-title span { color: var(--muted-bg); font-size: 12px; }
@@ -464,6 +467,9 @@
     </div>
 
     <div class="group-title"><h3>블라인드 구조</h3><span id="lvCount"></span></div>
+    <div class="group">
+      <div class="row"><span class="k">전체 레벨 시간<small>브레이크는 그대로</small></span><div class="seg mins" id="allMinSeg" role="group" aria-label="전체 레벨 시간"><button type="button" data-min="8">8분</button><button type="button" data-min="20">20분</button><button type="button" data-min="25">25분</button><button type="button" data-min="40">40분</button></div></div>
+    </div>
     <div class="levels" id="levels"></div>
     <div class="add-row">
       <button class="btn outline" id="addLvBtn">+ 레벨 추가</button>
@@ -785,11 +791,27 @@
     const b = e.target.closest('button[data-theme]'); if (!b || b.dataset.theme === (cfg.theme || 'default')) return;
     cfg.theme = b.dataset.theme; save(KEY_CFG, cfg); window.__applyTheme(cfg.theme); renderThemeSeg(); vibrate(20);
   });
+  // total time + which "전체 레벨 시간" chip is lit (only when every non-break level has that many minutes)
+  function renderLevelSummary() {
+    const total = draft.levels.reduce((a, l) => a + (l.min | 0), 0);
+    const lvs = draft.levels.filter(l => !l.brk);
+    $('lvCount').textContent = `${lvs.length}레벨 · 총 ${Math.floor(total / 60)}시간 ${total % 60}분`;
+    $('allMinSeg').querySelectorAll('button').forEach(b => {
+      const on = lvs.length > 0 && lvs.every(l => l.min === +b.dataset.min);
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    });
+  }
+  $('allMinSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-min]'); if (!b) return;
+    // commit a half-typed field first, otherwise its late change event could overwrite the new minutes
+    if (document.activeElement) document.activeElement.blur();
+    draft.levels.forEach(l => { if (!l.brk) l.min = +b.dataset.min; });
+    renderLevels(); vibrate(20);
+  });
   function renderLevels() {
     levelsEl.innerHTML = '';
     let n = 0;
-    const total = draft.levels.reduce((a, l) => a + (l.min | 0), 0);
-    $('lvCount').textContent = `${draft.levels.filter(l => !l.brk).length}레벨 · 총 ${Math.floor(total / 60)}시간 ${total % 60}분`;
+    renderLevelSummary();
     draft.levels.forEach((l, i) => {
       if (!l.brk) n++;
       const row = document.createElement('div');
@@ -820,6 +842,7 @@
           else {
             l[inp.dataset.k] = Math.max(0, parseInt(inp.value, 10) || 0);
             if (inp.dataset.k === 'bb' && anteLocked) row.querySelector('[data-k="ante"]').value = l.bb;
+            if (inp.dataset.k === 'min') renderLevelSummary();
           }
         });
       });
